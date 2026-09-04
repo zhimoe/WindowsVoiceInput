@@ -1,0 +1,17 @@
+# Local configuration may contain API keys.
+/config.json
+
+# Runtime logs.
+/VoiceInput.log
+*.log
+
+# Build outputs.
+/dist/
+*.exe
+
+# Editor and operating-system files.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
