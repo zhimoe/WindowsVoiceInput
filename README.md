@@ -4,8 +4,7 @@ Windows 托盘语音输入工具。按住 `Ctrl+Alt+Space` 后连接实验室 We
 
 交付文件统一使用 `VoiceInput` 名称：
 
-- 默认构建：`dist\VoiceInput.exe`
-- 区分架构时：`VoiceInput-windows-amd64.exe`、`VoiceInput-windows-arm64.exe`
+- Windows AMD64 构建：`dist\VoiceInput.exe`
 
 ## 使用
 
@@ -79,7 +78,7 @@ cd windows
 .\build.ps1
 ```
 
-构建使用 `-H=windowsgui`，产物 `dist\VoiceInput.exe` 不会打开控制台窗口。录音使用 Windows 自带 API，无需 ffmpeg 或额外 DLL；WebSocket 客户端依赖 `github.com/coder/websocket`。
+构建固定使用 `GOOS=windows`、`GOARCH=amd64` 和 `CGO_ENABLED=0`，不再生成 ARM 版本。`-H=windowsgui` 确保产物 `dist\VoiceInput.exe` 不会打开控制台窗口。录音使用 Windows 自带 API，无需 ffmpeg 或额外 DLL；WebSocket 客户端依赖 `github.com/coder/websocket`。
 
 依赖已经提交到 `windows\vendor`，`build.ps1` 会显式使用 `-mod=vendor`。将整个 `windows` 目录复制到没有外网的 Windows 机器后，只要安装了 Go 1.27 或更高版本即可离线测试和构建，无需执行 `go mod download`。
 

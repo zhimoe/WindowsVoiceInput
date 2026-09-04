@@ -1,4 +1,7 @@
 $ErrorActionPreference = "Stop"
+$env:CGO_ENABLED = "0"
+$env:GOOS = "windows"
+$env:GOARCH = "amd64"
 
 Push-Location $PSScriptRoot
 try {
