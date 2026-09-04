@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	configFileName = "config.json"
-	logFileName    = "VoiceInput.log"
+	logFileName = "VoiceInput.log"
 
 	stateIdle int32 = iota
 	stateConnecting
@@ -82,7 +81,10 @@ func main() {
 	}
 	defer logFile.Close()
 
-	configPath := filepath.Join(executableDir, configFileName)
+	configPath, err := config.DefaultPath()
+	if err != nil {
+		fatal(err)
+	}
 	initialize := flag.Bool("init-config", false, "create a starter config and exit")
 	check := flag.Bool("check-config", false, "validate configuration and exit")
 	flag.Parse()
@@ -128,6 +130,7 @@ func main() {
 	application := &app{configPath: configPath}
 	application.language.Store(cfg.Language)
 	application.llmEnabled.Store(cfg.LLMEnabled)
+	application.enabled.Store(true)
 	defer application.shutdown()
 
 	log.Printf("VoiceInput 实时版已启动；程序目录：%s", executableDir)
@@ -159,6 +162,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	log.Print("VoiceInput 已退出")
 }
 
 func (a *app) setEnabled(enabled bool) {

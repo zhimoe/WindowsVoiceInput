@@ -301,7 +301,15 @@ func pcmRMS(pcm []byte) float64 {
 		normalized := float64(sample) / 32768
 		sum += normalized * normalized
 	}
-	return min(math.Sqrt(sum/float64(sampleCount))*2.5, 1)
+	rms := math.Sqrt(sum / float64(sampleCount))
+	if rms <= 0 {
+		return 0
+	}
+	// Map roughly -52 dB (quiet room) to -12 dB (loud speech) into 0...1.
+	// A logarithmic scale makes ordinary speech visibly animate the waveform
+	// without turning low-level microphone noise into a full-height signal.
+	decibels := 20 * math.Log10(rms)
+	return max(0, min((decibels+52)/40, 1))
 }
 
 func waveInputResult(operation string, code uintptr) error {

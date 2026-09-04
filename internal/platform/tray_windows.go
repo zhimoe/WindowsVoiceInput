@@ -141,6 +141,7 @@ var (
 func RunTray(options TrayOptions) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	enablePerMonitorDPIAwareness()
 
 	t := &tray{options: options}
 	activeTray.Store(t)
@@ -428,7 +429,10 @@ func (t *tray) handleCommand(command uintptr) {
 		t.disableHotkey()
 		t.removeIcon()
 		t.options.OnExit()
-		_, _, _ = destroyWindow.Call(t.hwnd)
+		window := t.hwnd
+		t.hwnd = 0
+		_, _, _ = destroyWindow.Call(window)
+		postQuitMessage.Call(0)
 	default:
 		index := int(command - cmdLanguageBase)
 		if index >= 0 && index < len(t.options.Languages) && t.options.OnLanguage != nil {

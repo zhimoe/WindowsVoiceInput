@@ -8,7 +8,7 @@ Windows 托盘语音输入工具。按住 `Ctrl+Alt+Space` 后连接实验室 We
 
 ## 使用
 
-1. 将 `VoiceInput.exe` 放到当前用户可写的目录并运行。程序不显示控制台，首次运行会在 EXE 所在目录创建并打开 `config.json`。
+1. 运行 `VoiceInput.exe`。程序不显示控制台，首次运行会创建并打开 `%APPDATA%\VoiceInput\config.json`。
 
 2. 填写实验室分配的 `api_key`，也可以把它放在 `asr_api_url` 的 `apikey` 查询参数中。
 3. 保存配置并重新运行，托盘区会出现 VoiceInput 图标。
@@ -59,15 +59,15 @@ LLM 校正使用 OpenAI 兼容的 Chat Completions 接口。提示词只允许�
 
 当前实验室协议没有语言参数，因此托盘语言选择仍会保存偏好，但不会写入 `Start` 请求；服务端是否支持多语言由 ASR 模型配置决定。
 
-程序的运行文件集中在同一个目录，方便直接查看或复制：
+程序文件和日志位于 EXE 所在目录，配置文件使用 Windows 的用户配置目录：
 
 ```text
 VoiceInput.exe
-config.json
 VoiceInput.log
+%APPDATA%\VoiceInput\config.json
 ```
 
-`VoiceInput.log` 会记录启动、快捷键、ASR、录音、LLM 校正和文字注入中的必要状态及错误，但不会记录 API Key、音频或转写正文。音频只在内存中的循环缓冲区流转，不生成临时录音文件。由于配置和日志需要写入 EXE 所在目录，请勿将程序放在当前用户无写权限的目录。
+`VoiceInput.log` 会记录启动、快捷键、ASR、录音、LLM 校正和文字注入中的必要状态及错误，但不会记录 API Key、音频或转写正文。音频只在内存中的循环缓冲区流转，不生成临时录音文件。由于日志需要写入 EXE 所在目录，请勿将程序放在当前用户无写权限的目录。
 
 ## 构建
 

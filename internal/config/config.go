@@ -46,6 +46,14 @@ func Default() Config {
 	}
 }
 
+func DefaultPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("locate user config directory: %w", err)
+	}
+	return filepath.Join(dir, "VoiceInput", "config.json"), nil
+}
+
 // Load reads path and then applies VOICE_INPUT_* environment overrides.
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
