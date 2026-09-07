@@ -36,15 +36,14 @@ const (
 	defaultGUIFont            = 17
 	psSolid                   = 0
 	dwmWindowCornerPreference = 33
-	dwmWindowCornerRound      = 2
+	dwmWindowCornerDoNotRound = 1
 	dpiAwarenessPerMonitorV2  = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4).
 	defaultDPI                = 96
 
-	overlayHeight       = 50
+	overlayHeight       = 40
 	overlayWidth        = 460
 	overlayMargin       = 24
 	overlayBottomMargin = 20
-	overlayCornerRadius = 14
 )
 
 type rect struct {
@@ -71,14 +70,13 @@ type monitorInfo struct {
 }
 
 type overlay struct {
-	mu            sync.Mutex
-	hwnd          uintptr
-	text          string
-	envelope      float64
-	visible       bool
-	anchor        uintptr
-	dpi           int
-	nativeCorners bool
+	mu       sync.Mutex
+	hwnd     uintptr
+	text     string
+	envelope float64
+	visible  bool
+	anchor   uintptr
+	dpi      int
 }
 
 var (
@@ -116,7 +114,7 @@ func createOverlay(instance uintptr) (*overlay, error) {
 		return nil, fmt.Errorf("create overlay window: %w", callErr)
 	}
 	window := &overlay{hwnd: hwnd, text: "正在聆听…", dpi: defaultDPI}
-	window.nativeCorners = enableNativeCorners(hwnd)
+	disableNativeCorners(hwnd)
 	activeOverlay.Store(window)
 	return window, nil
 }
@@ -201,15 +199,6 @@ func (window *overlay) refresh() {
 	height := scaleForDPI(overlayHeight, dpi)
 	x := workArea.Left + (workArea.Right-workArea.Left-int32(width))/2
 	y := workArea.Bottom - int32(height+scaleForDPI(overlayBottomMargin, dpi))
-	if !window.nativeCorners {
-		radius := scaleForDPI(overlayCornerRadius*2, dpi)
-		region, _, _ := createRoundRectRgn.Call(0, 0, uintptr(width+1), uintptr(height+1), uintptr(radius), uintptr(radius))
-		if region != 0 {
-			if result, _, _ := setWindowRgn.Call(window.hwnd, region, 1); result == 0 {
-				_, _, _ = deleteObject.Call(region)
-			}
-		}
-	}
 	_, _, _ = setWindowPos.Call(
 		window.hwnd,
 		hwndTopmost,
@@ -247,15 +236,15 @@ func scaleForDPI(value, dpi int) int {
 	return (value*dpi + defaultDPI/2) / defaultDPI
 }
 
-func enableNativeCorners(hwnd uintptr) bool {
-	preference := uint32(dwmWindowCornerRound)
-	result, _, _ := dwmSetWindowAttribute.Call(
+func disableNativeCorners(hwnd uintptr) {
+	// Older Windows versions ignore this preference and keep the rectangular popup.
+	preference := uint32(dwmWindowCornerDoNotRound)
+	_, _, _ = dwmSetWindowAttribute.Call(
 		hwnd,
 		dwmWindowCornerPreference,
 		uintptr(unsafe.Pointer(&preference)),
 		unsafe.Sizeof(preference),
 	)
-	return result == 0
 }
 
 func monitorWorkArea(anchor uintptr) (rect, bool) {
@@ -299,9 +288,9 @@ func (window *overlay) paint() {
 		return
 	}
 	textBounds := rect{
-		Left:   int32(scaleForDPI(74, dpi)),
+		Left:   int32(scaleForDPI(56, dpi)),
 		Top:    0,
-		Right:  bounds.Right - int32(scaleForDPI(18, dpi)),
+		Right:  bounds.Right - int32(scaleForDPI(10, dpi)),
 		Bottom: bounds.Bottom,
 	}
 	_, _, _ = setBkMode.Call(dc, transparent)
@@ -355,7 +344,7 @@ func drawWaveform(dc uintptr, level float64, dpi, height int) {
 		jitter := 0.96 + rand.Float64()*0.08
 		barHeight := scaleForDPI(max(4, int((4+level*24*weight)*jitter)), dpi)
 		barWidth := scaleForDPI(4, dpi)
-		x := scaleForDPI(22+index*8, dpi)
+		x := scaleForDPI(10+index*8, dpi)
 		top := (height - barHeight) / 2
 		radius := scaleForDPI(3, dpi)
 		_, _, _ = roundRect.Call(dc, uintptr(x), uintptr(top), uintptr(x+barWidth), uintptr(top+barHeight), uintptr(radius), uintptr(radius))
