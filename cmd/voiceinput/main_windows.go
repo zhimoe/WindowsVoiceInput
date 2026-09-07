@@ -23,9 +23,10 @@ import (
 	"voiceinput/windows/internal/streamasr"
 )
 
-const (
-	logFileName = "VoiceInput.log"
+const logFileName = "VoiceInput.log"
 
+const (
+	// Keep idle at zero so a newly constructed app can accept its first hotkey.
 	stateIdle int32 = iota
 	stateConnecting
 	stateRecording
