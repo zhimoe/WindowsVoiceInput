@@ -13,8 +13,10 @@ import (
 )
 
 const (
-	trayIconID = 1
-	hotkeyID   = 1
+	trayIconID               = 1
+	hotkeyID                 = 1
+	applicationIconResource  = 1
+	defaultApplicationIconID = 32512
 
 	wmDestroy        = 0x0002
 	wmNull           = 0x0000
@@ -222,7 +224,10 @@ func (t *tray) createWindow() error {
 
 func (t *tray) addIcon() error {
 	if t.icon == 0 {
-		icon, _, callErr := loadIconW.Call(0, 32512)
+		icon, _, callErr := loadIconW.Call(t.instance, applicationIconResource)
+		if icon == 0 {
+			icon, _, callErr = loadIconW.Call(0, defaultApplicationIconID)
+		}
 		if icon == 0 {
 			return fmt.Errorf("load tray icon: %w", callErr)
 		}
