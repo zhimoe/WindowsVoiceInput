@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"voiceinput/windows/internal/config"
+	"voiceinput/windows/internal/ocr"
 	"voiceinput/windows/internal/platform"
 	"voiceinput/windows/internal/refine"
 	"voiceinput/windows/internal/streamasr"
@@ -42,14 +43,16 @@ var languages = []platform.Language{
 }
 
 type app struct {
-	state        atomic.Int32
-	enabled      atomic.Bool
-	generation   atomic.Uint64
-	targetWindow atomic.Uintptr
-	language     atomic.Value
-	llmEnabled   atomic.Bool
-	recorder     platform.Recorder
-	configPath   string
+	state         atomic.Int32
+	enabled       atomic.Bool
+	generation    atomic.Uint64
+	targetWindow  atomic.Uintptr
+	language      atomic.Value
+	llmEnabled    atomic.Bool
+	ocrRunning    atomic.Bool
+	ocrGeneration atomic.Uint64
+	recorder      platform.Recorder
+	configPath    string
 
 	configMu        sync.RWMutex
 	recordingConfig config.Config
@@ -61,6 +64,9 @@ type app struct {
 	sessionMu       sync.Mutex
 	activeSession   *streamasr.Session
 	activeSessionID uint64
+	ocrMu           sync.Mutex
+	stopOCR         context.CancelFunc
+	ocrRequestID    uint64
 }
 
 func main() {
@@ -158,12 +164,127 @@ func main() {
 		OnLLMSettings: func() error {
 			return platform.OpenFile(configPath)
 		},
+		OnOCR:  application.startOCR,
 		OnExit: application.shutdown,
 	})
 	if err != nil {
 		fatal(err)
 	}
 	log.Print("VoiceInput 已退出")
+}
+
+func (a *app) startOCR(targetWindow uintptr) {
+	if a.state.Load() != stateIdle {
+		platform.ShowInfo("VoiceInput OCR", "请先完成当前语音输入，再识别剪贴板图片。")
+		return
+	}
+	if !a.ocrRunning.CompareAndSwap(false, true) {
+		platform.ShowInfo("VoiceInput OCR", "正在识别上一张图片，请稍候。")
+		return
+	}
+	requestID := a.ocrGeneration.Add(1)
+	if targetWindow == 0 {
+		targetWindow = platform.ForegroundWindow()
+	}
+	platform.AnchorOverlay(targetWindow)
+	platform.ShowOverlay("正在读取剪贴板图片…")
+
+	cfg, err := config.Load(a.configPath)
+	if err != nil {
+		a.ocrRunning.Store(false)
+		a.failOCR(requestID, "OCR 配置无效", err)
+		return
+	}
+	if err := cfg.ValidateOCR(); err != nil {
+		a.ocrRunning.Store(false)
+		a.failOCR(requestID, "OCR 配置无效", err)
+		return
+	}
+	imagePNG, err := platform.ClipboardImagePNG()
+	if err != nil {
+		a.ocrRunning.Store(false)
+		a.failOCR(requestID, "剪贴板中没有可识别图片", err)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout())
+	a.setOCRCancel(requestID, cancel)
+	platform.UpdateOverlayText("正在识别图片文字…")
+	go a.runOCR(ctx, cancel, requestID, targetWindow, cfg, imagePNG)
+}
+
+func (a *app) runOCR(ctx context.Context, cancel context.CancelFunc, requestID uint64, targetWindow uintptr, cfg config.Config, imagePNG []byte) {
+	defer func() {
+		cancel()
+		a.clearOCRCancel(requestID)
+		if a.ocrGeneration.Load() == requestID {
+			a.ocrRunning.Store(false)
+		}
+	}()
+	httpClient := &http.Client{Timeout: cfg.Timeout()}
+	client := ocr.New(cfg.OCRAPIURL, cfg.OCRAPIKey, cfg.OCRModel, httpClient)
+	text, err := client.Recognize(ctx, imagePNG, cfg.OCRPrompt)
+	if err != nil {
+		a.failOCR(requestID, "OCR 识别失败", err)
+		return
+	}
+	if a.ocrGeneration.Load() != requestID {
+		return
+	}
+	platform.UpdateOverlayText("识别完成，正在输入…")
+	platform.RestoreForegroundWindow(targetWindow)
+	if err := platform.InjectText(text); err != nil {
+		a.failOCR(requestID, "OCR 文字输入失败", err)
+		return
+	}
+	platform.Beep(1040, 35)
+	platform.HideOverlay()
+	log.Printf("OCR 已输入 %d 个字符", utf8.RuneCountInString(text))
+}
+
+func (a *app) failOCR(requestID uint64, status string, err error) {
+	if a.ocrGeneration.Load() != requestID {
+		return
+	}
+	log.Printf("ERROR %s：%v", status, err)
+	platform.Beep(260, 180)
+	platform.UpdateOverlayText(status)
+	time.AfterFunc(1800*time.Millisecond, func() {
+		if a.ocrGeneration.Load() == requestID {
+			platform.HideOverlay()
+		}
+	})
+}
+
+func (a *app) setOCRCancel(requestID uint64, cancel context.CancelFunc) {
+	a.ocrMu.Lock()
+	if a.stopOCR != nil {
+		a.stopOCR()
+	}
+	a.stopOCR = cancel
+	a.ocrRequestID = requestID
+	a.ocrMu.Unlock()
+}
+
+func (a *app) clearOCRCancel(requestID uint64) {
+	a.ocrMu.Lock()
+	if a.ocrRequestID == requestID {
+		a.stopOCR = nil
+		a.ocrRequestID = 0
+	}
+	a.ocrMu.Unlock()
+}
+
+func (a *app) cancelOCR() {
+	a.ocrMu.Lock()
+	if a.stopOCR != nil {
+		a.stopOCR()
+		a.stopOCR = nil
+		a.ocrRequestID = 0
+	}
+	a.ocrMu.Unlock()
+	a.ocrGeneration.Add(1)
+	a.ocrRunning.Store(false)
 }
 
 func (a *app) setEnabled(enabled bool) {
@@ -192,7 +313,7 @@ func (a *app) selectLanguage(language string) error {
 }
 
 func (a *app) startRecording() {
-	if !a.enabled.Load() || !a.state.CompareAndSwap(stateIdle, stateConnecting) {
+	if !a.enabled.Load() || a.ocrRunning.Load() || !a.state.CompareAndSwap(stateIdle, stateConnecting) {
 		return
 	}
 	generation := a.generation.Load()
@@ -493,6 +614,7 @@ func (a *app) shutdown() {
 	a.cancelRequest(previous)
 	a.cancelActiveSession(previous, context.Canceled)
 	a.recorder.Cancel()
+	a.cancelOCR()
 	a.state.Store(stateIdle)
 	platform.HideOverlay()
 }

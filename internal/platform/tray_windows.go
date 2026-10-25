@@ -37,6 +37,7 @@ const (
 	cmdExit         = 1003
 	cmdLLMToggle    = 1004
 	cmdLLMSettings  = 1005
+	cmdOCR          = 1006
 	cmdLanguageBase = 1100
 
 	mfString    = 0x0000
@@ -77,19 +78,21 @@ type TrayOptions struct {
 	LLMEnabled       func() bool
 	OnLLMToggle      func(bool) error
 	OnLLMSettings    func() error
+	OnOCR            func(uintptr)
 	OnExit           func()
 }
 
 type tray struct {
-	hwnd      uintptr
-	overlay   *overlay
-	icon      uintptr
-	iconAdded bool
-	enabled   bool
-	holding   atomic.Bool
-	options   TrayOptions
-	className *uint16
-	instance  uintptr
+	hwnd       uintptr
+	overlay    *overlay
+	icon       uintptr
+	iconAdded  bool
+	enabled    bool
+	holding    atomic.Bool
+	options    TrayOptions
+	className  *uint16
+	instance   uintptr
+	menuTarget uintptr
 }
 
 type windowClassEx struct {
@@ -339,6 +342,10 @@ func (t *tray) hotkeyUp() {
 }
 
 func (t *tray) showMenu() {
+	foreground, _, _ := getForegroundWindow.Call()
+	if foreground != 0 && foreground != t.hwnd {
+		t.menuTarget = foreground
+	}
 	menu, _, _ := createPopupMenu.Call()
 	if menu == 0 {
 		return
@@ -350,6 +357,9 @@ func (t *tray) showMenu() {
 		toggleLabel = "启动语音输入"
 	}
 	appendMenuText(menu, mfString, cmdToggle, toggleLabel)
+	if t.options.OnOCR != nil {
+		appendMenuText(menu, mfString, cmdOCR, "识别剪贴板图片")
+	}
 
 	if len(t.options.Languages) > 0 {
 		languageMenu, _, _ := createPopupMenu.Call()
@@ -429,6 +439,10 @@ func (t *tray) handleCommand(command uintptr) {
 				log.Printf("ERROR 打开 LLM 设置失败：%v", err)
 				ShowError("VoiceInput 打开 LLM 设置失败", err.Error())
 			}
+		}
+	case cmdOCR:
+		if t.options.OnOCR != nil {
+			t.options.OnOCR(t.menuTarget)
 		}
 	case cmdExit:
 		t.disableHotkey()

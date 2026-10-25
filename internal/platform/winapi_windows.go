@@ -52,6 +52,11 @@ var (
 	getMonitorInfoW               = user32DLL.NewProc("GetMonitorInfoW")
 	getDpiForWindow               = user32DLL.NewProc("GetDpiForWindow")
 	setProcessDPIAwarenessContext = user32DLL.NewProc("SetProcessDpiAwarenessContext")
+	openClipboard                 = user32DLL.NewProc("OpenClipboard")
+	closeClipboard                = user32DLL.NewProc("CloseClipboard")
+	getClipboardData              = user32DLL.NewProc("GetClipboardData")
+	isClipboardFormatAvailable    = user32DLL.NewProc("IsClipboardFormatAvailable")
+	registerClipboardFormatW      = user32DLL.NewProc("RegisterClipboardFormatW")
 
 	gdi32DLL         = syscall.NewLazyDLL("gdi32.dll")
 	createSolidBrush = gdi32DLL.NewProc("CreateSolidBrush")
@@ -78,6 +83,12 @@ var (
 	closeHandle         = kernel32DLL.NewProc("CloseHandle")
 	createEventW        = kernel32DLL.NewProc("CreateEventW")
 	waitForSingleObject = kernel32DLL.NewProc("WaitForSingleObject")
+	globalLock          = kernel32DLL.NewProc("GlobalLock")
+	globalUnlock        = kernel32DLL.NewProc("GlobalUnlock")
+	globalSize          = kernel32DLL.NewProc("GlobalSize")
+
+	ntdllDLL      = syscall.NewLazyDLL("ntdll.dll")
+	rtlMoveMemory = ntdllDLL.NewProc("RtlMoveMemory")
 
 	advapi32DLL     = syscall.NewLazyDLL("advapi32.dll")
 	regCreateKeyExW = advapi32DLL.NewProc("RegCreateKeyExW")

@@ -18,6 +18,9 @@ const (
 	defaultMaxRecording = 120
 	defaultLLMAPIURL    = "https://api.openai.com/v1/chat/completions"
 	defaultLLMModel     = "gpt-4.1-mini"
+	defaultOCRAPIURL    = "https://api.openai.com/v1/chat/completions"
+	defaultOCRModel     = "gpt-4.1-mini"
+	defaultOCRPrompt    = "识别图片中的所有可见文字，保持原始语言、阅读顺序、段落和换行；表格尽量使用 Markdown 表格表示。只返回识别结果，不要解释，不要添加图片中不存在的内容。"
 )
 
 // Config contains the small set of options needed by the Windows client.
@@ -32,6 +35,10 @@ type Config struct {
 	LLMAPIURL           string `json:"llm_api_url"`
 	LLMAPIKey           string `json:"llm_api_key"`
 	LLMModel            string `json:"llm_model"`
+	OCRAPIURL           string `json:"ocr_api_url"`
+	OCRAPIKey           string `json:"ocr_api_key"`
+	OCRModel            string `json:"ocr_model"`
+	OCRPrompt           string `json:"ocr_prompt"`
 }
 
 func Default() Config {
@@ -43,6 +50,9 @@ func Default() Config {
 		MaxRecordingSeconds: defaultMaxRecording,
 		LLMAPIURL:           defaultLLMAPIURL,
 		LLMModel:            defaultLLMModel,
+		OCRAPIURL:           defaultOCRAPIURL,
+		OCRModel:            defaultOCRModel,
+		OCRPrompt:           defaultOCRPrompt,
 	}
 }
 
@@ -114,13 +124,43 @@ func (c Config) Validate() error {
 		return errors.New("max_recording_seconds must be between 1 and 600")
 	}
 	if c.LLMEnabled {
-		parsed, err := url.ParseRequestURI(c.LLMAPIURL)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return errors.New("llm_api_url must be a complete http or https URL when LLM refinement is enabled")
+		if err := c.validateLLM(); err != nil {
+			return err
 		}
-		if strings.TrimSpace(c.LLMModel) == "" {
-			return errors.New("llm_model must not be empty when LLM refinement is enabled")
-		}
+	}
+	if strings.TrimSpace(c.OCRPrompt) == "" {
+		return errors.New("ocr_prompt must not be empty")
+	}
+	return nil
+}
+
+func (c Config) ValidateOCR() error {
+	if err := validateHTTPURL("ocr_api_url", c.OCRAPIURL); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.OCRModel) == "" {
+		return errors.New("ocr_model must not be empty")
+	}
+	if strings.TrimSpace(c.OCRPrompt) == "" {
+		return errors.New("ocr_prompt must not be empty")
+	}
+	return nil
+}
+
+func (c Config) validateLLM() error {
+	if err := validateHTTPURL("llm_api_url", c.LLMAPIURL); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.LLMModel) == "" {
+		return errors.New("llm_model must not be empty")
+	}
+	return nil
+}
+
+func validateHTTPURL(name, value string) error {
+	parsed, err := url.ParseRequestURI(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("%s must be a complete http or https URL", name)
 	}
 	return nil
 }

@@ -27,12 +27,44 @@ func TestEnsureAndLoad(t *testing.T) {
 	if cfg.Language != "zh-CN" {
 		t.Fatalf("Language = %q, want zh-CN", cfg.Language)
 	}
+	if cfg.OCRPrompt == "" {
+		t.Fatal("OCRPrompt is empty")
+	}
+	if cfg.OCRModel == "" {
+		t.Fatal("OCRModel is empty")
+	}
+	if cfg.OCRAPIURL == "" {
+		t.Fatal("OCRAPIURL is empty")
+	}
 	created, err = Ensure(path)
 	if err != nil {
 		t.Fatalf("second Ensure() error = %v", err)
 	}
 	if created {
 		t.Fatal("second Ensure() created = true, want false")
+	}
+}
+
+func TestValidateOCR(t *testing.T) {
+	cfg := Default()
+	cfg.OCRAPIURL = "https://example.com/v1/chat/completions"
+	cfg.OCRModel = "vision-model"
+	if err := cfg.ValidateOCR(); err != nil {
+		t.Fatalf("ValidateOCR() error = %v", err)
+	}
+	cfg.OCRPrompt = ""
+	if err := cfg.ValidateOCR(); err == nil {
+		t.Fatal("ValidateOCR() error = nil, want empty prompt error")
+	}
+	cfg.OCRPrompt = "extract"
+	cfg.OCRModel = ""
+	if err := cfg.ValidateOCR(); err == nil {
+		t.Fatal("ValidateOCR() error = nil, want empty model error")
+	}
+	cfg.OCRModel = "vision-model"
+	cfg.OCRAPIURL = "not-a-url"
+	if err := cfg.ValidateOCR(); err == nil {
+		t.Fatal("ValidateOCR() error = nil, want invalid URL error")
 	}
 }
 
