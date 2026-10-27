@@ -54,7 +54,9 @@ var (
 	setProcessDPIAwarenessContext = user32DLL.NewProc("SetProcessDpiAwarenessContext")
 	openClipboard                 = user32DLL.NewProc("OpenClipboard")
 	closeClipboard                = user32DLL.NewProc("CloseClipboard")
+	emptyClipboard                = user32DLL.NewProc("EmptyClipboard")
 	getClipboardData              = user32DLL.NewProc("GetClipboardData")
+	setClipboardData              = user32DLL.NewProc("SetClipboardData")
 	isClipboardFormatAvailable    = user32DLL.NewProc("IsClipboardFormatAvailable")
 	registerClipboardFormatW      = user32DLL.NewProc("RegisterClipboardFormatW")
 
@@ -86,6 +88,8 @@ var (
 	globalLock          = kernel32DLL.NewProc("GlobalLock")
 	globalUnlock        = kernel32DLL.NewProc("GlobalUnlock")
 	globalSize          = kernel32DLL.NewProc("GlobalSize")
+	globalAlloc         = kernel32DLL.NewProc("GlobalAlloc")
+	globalFree          = kernel32DLL.NewProc("GlobalFree")
 
 	ntdllDLL      = syscall.NewLazyDLL("ntdll.dll")
 	rtlMoveMemory = ntdllDLL.NewProc("RtlMoveMemory")

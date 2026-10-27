@@ -210,10 +210,10 @@ func (a *app) startOCR(targetWindow uintptr) {
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout())
 	a.setOCRCancel(requestID, cancel)
 	platform.UpdateOverlayText("正在识别图片文字…")
-	go a.runOCR(ctx, cancel, requestID, targetWindow, cfg, imagePNG)
+	go a.runOCR(ctx, cancel, requestID, cfg, imagePNG)
 }
 
-func (a *app) runOCR(ctx context.Context, cancel context.CancelFunc, requestID uint64, targetWindow uintptr, cfg config.Config, imagePNG []byte) {
+func (a *app) runOCR(ctx context.Context, cancel context.CancelFunc, requestID uint64, cfg config.Config, imagePNG []byte) {
 	defer func() {
 		cancel()
 		a.clearOCRCancel(requestID)
@@ -231,15 +231,16 @@ func (a *app) runOCR(ctx context.Context, cancel context.CancelFunc, requestID u
 	if a.ocrGeneration.Load() != requestID {
 		return
 	}
-	platform.UpdateOverlayText("识别完成，正在输入…")
-	platform.RestoreForegroundWindow(targetWindow)
-	if err := platform.InjectText(text); err != nil {
-		a.failOCR(requestID, "OCR 文字输入失败", err)
+	characterCount := utf8.RuneCountInString(text)
+	log.Printf("OCR 识别结果（%d 个字符）开始\n%s\nOCR 识别结果结束", characterCount, text)
+	platform.UpdateOverlayText("识别完成，正在复制…")
+	if err := platform.SetClipboardText(text); err != nil {
+		a.failOCR(requestID, "OCR 文字复制到剪贴板失败", err)
 		return
 	}
 	platform.Beep(1040, 35)
 	platform.HideOverlay()
-	log.Printf("OCR 已输入 %d 个字符", utf8.RuneCountInString(text))
+	log.Printf("OCR 已复制 %d 个字符到剪贴板", characterCount)
 }
 
 func (a *app) failOCR(requestID uint64, status string, err error) {

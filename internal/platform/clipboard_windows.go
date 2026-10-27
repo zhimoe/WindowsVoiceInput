@@ -14,9 +14,11 @@ import (
 )
 
 const (
-	clipboardFormatDIB   = 8
-	clipboardFormatDIBV5 = 17
-	maxClipboardBytes    = 160 << 20
+	clipboardFormatDIB         = 8
+	clipboardFormatUnicodeText = 13
+	clipboardFormatDIBV5       = 17
+	globalMemoryMoveable       = 0x0002
+	maxClipboardBytes          = 160 << 20
 )
 
 func ClipboardImagePNG() ([]byte, error) {
@@ -44,6 +46,45 @@ func ClipboardImagePNG() ([]byte, error) {
 		return clipboardimage.PNGFromDIB(data)
 	}
 	return nil, errors.New("clipboard does not contain a supported image")
+}
+
+// SetClipboardText replaces the current clipboard contents with Unicode text.
+func SetClipboardText(text string) error {
+	encoded, err := syscall.UTF16FromString(text)
+	if err != nil {
+		return fmt.Errorf("encode clipboard text: %w", err)
+	}
+	byteSize := uintptr(len(encoded)) * unsafe.Sizeof(encoded[0])
+	handle, _, callErr := globalAlloc.Call(globalMemoryMoveable, byteSize)
+	if handle == 0 {
+		return fmt.Errorf("allocate clipboard text: %w", callErr)
+	}
+	transferred := false
+	defer func() {
+		if !transferred {
+			globalFree.Call(handle)
+		}
+	}()
+
+	pointer, _, callErr := globalLock.Call(handle)
+	if pointer == 0 {
+		return fmt.Errorf("lock clipboard text: %w", callErr)
+	}
+	_, _, _ = rtlMoveMemory.Call(pointer, uintptr(unsafe.Pointer(&encoded[0])), byteSize)
+	_, _, _ = globalUnlock.Call(handle)
+
+	if err := openClipboardWithRetry(); err != nil {
+		return err
+	}
+	defer closeClipboard.Call()
+	if emptied, _, callErr := emptyClipboard.Call(); emptied == 0 {
+		return fmt.Errorf("empty clipboard: %w", callErr)
+	}
+	if stored, _, callErr := setClipboardData.Call(clipboardFormatUnicodeText, handle); stored == 0 {
+		return fmt.Errorf("set clipboard text: %w", callErr)
+	}
+	transferred = true
+	return nil
 }
 
 func openClipboardWithRetry() error {

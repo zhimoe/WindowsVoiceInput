@@ -19,7 +19,7 @@ Windows 托盘语音输入工具。按住 `Ctrl+Alt+Space` 后连接实验室 We
 - 启动/关闭语音输入：只注册或释放快捷键，不退出程序；关闭时也会取消正在进行的录音或请求。
 - 识别语言：English、简体中文、繁体中文、日语、韩语；默认简体中文，选择会写回配置。
 - LLM 校正：启用/停用，以及打开配置。
-- 识别剪贴板图片：读取最近一次截图或复制的图片，调用视觉模型识别文字，并将结果输入到打开托盘菜单前所在的窗口。
+- 识别剪贴板图片：读取最近一次截图或复制的图片，调用视觉模型识别文字；结果会覆盖剪贴板中的图片并写入日志，之后可手动粘贴到需要的位置。
 - 打开配置。
 - 退出。
 
@@ -56,7 +56,7 @@ Windows 托盘语音输入工具。按住 `Ctrl+Alt+Space` 后连接实验室 We
 
 LLM 校正使用 OpenAI 兼容的 Chat Completions 接口。提示词只允许修复明确的语音识别错误（如“配森→Python”“杰森→JSON”），不润色、不改写、不删减；校正请求失败时自动使用原始转写。`llm_api_key` 可以完全留空以适配免鉴权内网服务。
 
-剪贴板 OCR 使用完全独立的 `ocr_api_url`、`ocr_api_key`、`ocr_model` 和 `ocr_prompt`，并且不受 `llm_enabled` 开关影响。右键单击托盘图标并选择“识别剪贴板图片”即可执行；支持剪贴板中的 PNG、24 位 DIB 和 32 位 DIB 截图。请求使用 OpenAI 兼容的 Chat Completions 格式，以 `data:image/png;base64,...` 形式发送图片，并设置 `stream: false`；`ocr_api_url` 应填写完整的接口地址（例如以 `/v1/chat/completions` 结尾），所选 OCR 模型必须支持图像输入。
+剪贴板 OCR 使用完全独立的 `ocr_api_url`、`ocr_api_key`、`ocr_model` 和 `ocr_prompt`，并且不受 `llm_enabled` 开关影响。右键单击托盘图标并选择“识别剪贴板图片”即可执行；支持剪贴板中的 PNG、24 位 DIB 和 32 位 DIB 截图。识别成功后，文字会替换剪贴板中的原图片并记录到 `VoiceInput.log`，程序不会自动输入文字，可在需要的位置手动粘贴。请求使用 OpenAI 兼容的 Chat Completions 格式，以 `data:image/png;base64,...` 形式发送图片，并设置 `stream: false`；`ocr_api_url` 应填写完整的接口地址（例如以 `/v1/chat/completions` 结尾），所选 OCR 模型必须支持图像输入。
 
 配置也支持环境变量覆盖：
 
@@ -74,7 +74,7 @@ VoiceInput.log
 %APPDATA%\VoiceInput\config.json
 ```
 
-`VoiceInput.log` 会记录启动、快捷键、ASR、录音、LLM 校正、OCR 和文字注入中的必要状态及错误，但不会记录 API Key、图片、音频或识别正文。剪贴板图片只在内存中读取和编码，不生成临时图片文件；音频也只在内存中的循环缓冲区流转。由于日志需要写入 EXE 所在目录，请勿将程序放在当前用户无写权限的目录。
+`VoiceInput.log` 会记录启动、快捷键、ASR、录音、LLM 校正、OCR 和文字注入中的必要状态及错误；为便于排查图片识别结果，OCR 识别正文也会写入日志。日志不会记录 API Key、图片或音频。剪贴板图片只在内存中读取和编码，不生成临时图片文件；音频也只在内存中的循环缓冲区流转。由于日志需要写入 EXE 所在目录，请勿将程序放在当前用户无写权限的目录。
 
 ## 构建
 
